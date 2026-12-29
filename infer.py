@@ -10,7 +10,7 @@ import numpy as np
 import torch
 import matplotlib.cm as cm
 from PIL import Image
-from shades_inference import load_shades_model, preprocess_image, infer_depth
+from inference import load_model, preprocess_image, infer_depth
 
 p = argparse.ArgumentParser()
 p.add_argument("--weights", required=True, help="checkpoint folder, e.g. models/seamless/models/weights_19")
@@ -19,7 +19,7 @@ p.add_argument("--output", required=True, help="output folder")
 a = p.parse_args()
 
 dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-model = load_shades_model(a.weights, device=dev, is_shadespp=True)
+model = load_model(a.weights, device=dev)
 files = sorted(f for e in ("png", "jpg", "jpeg") for f in glob.glob(os.path.join(a.input, "*." + e))) \
     if os.path.isdir(a.input) else [a.input]
 os.makedirs(a.output, exist_ok=True)

@@ -14,7 +14,7 @@ Tested with Python 3.7, PyTorch 1.9.0 and torchvision 0.10.0 (CUDA 11.1).
 conda create -n seamless python=3.7
 conda activate seamless
 pip install torch==1.9.0+cu111 torchvision==0.10.0+cu111 -f https://download.pytorch.org/whl/torch_stable.html
-pip install numpy opencv-python pillow scikit-learn matplotlib tensorboardX
+pip install numpy pillow matplotlib tensorboardX
 ```
 
 ## Data
@@ -23,7 +23,7 @@ SEAMLESS is trained on the Hyper-Kvasir colonoscopy videos with Boston Bowel Pre
 
 1. Prepare the Hyper-Kvasir BBPS 2-3 frames as described in the SHADeS repository: extract frames (at most 926 per video), undistort them with the C3VD intrinsics, centre-crop to a square and resize to 288x288. Frames are stored as `<data_path>/<video_id>/<frame:05d>.png`.
 2. Copy the SHADeS Hyper-Kvasir split files (`splits/hk/train_files.txt`, `val_files.txt`) into `splits/hk/` of this repository.
-3. Set `data_path` in `configs/seamless.json` to your frame folder (default `data/hyper-kvasir/frames`).
+3. Put the frames in `data/hyper-kvasir/frames`, or pass `--data_path <frame folder>`.
 
 ## Training
 
@@ -31,7 +31,7 @@ SEAMLESS is trained on the Hyper-Kvasir colonoscopy videos with Boston Bowel Pre
 python train.py --config configs/seamless.json
 ```
 
-The config sets every training option (20 epochs, batch size 8, 288x288, Adam with learning rate 5e-5 decayed by 0.1 at epoch 10). Options in the config file override command-line arguments. Add `"seed": <n>` to the config for a seeded run. Checkpoints are written to `models/seamless/models/weights_<epoch>`; the paper reports the final epoch, `weights_19`.
+The config holds the paper's settings: 288x288 input, 20 epochs, batch size 8, Adam with learning rate 5e-5 decayed by 0.1 after epoch 10, and the loss weights. Command-line arguments override the config, e.g. `--data_path`, `--log_dir`, `--model_name` or `--seed <n>`; `python train.py --help` lists all options. A checkpoint is written after every epoch to `models/seamless/models/weights_<epoch>`; the paper reports the final epoch, `weights_19`.
 
 ## Inference
 
@@ -39,7 +39,7 @@ The config sets every training option (20 epochs, batch size 8, 288x288, Adam wi
 python infer.py --weights models/seamless/models/weights_19 --input <image or folder> --output <output folder>
 ```
 
-For each image this writes `<name>_depth.npy` (relative depth) and `<name>_depth.png` (colour-mapped, darker is farther). The checkpoint folder must sit inside the run folder, next to the `opt.json` written during training.
+For each image this writes `<name>_depth.npy` (relative depth) and `<name>_depth.png` (colour-mapped, darker is farther). Images are resized to the training resolution and the depth is resized back. `inference.py` provides `load_model` and `infer_depth` for use from Python.
 
 ## Acknowledgements
 

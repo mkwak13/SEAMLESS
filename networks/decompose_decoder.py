@@ -4,9 +4,10 @@ import torch.nn as nn
 from collections import OrderedDict
 from layers import *
 
-class decompose_decoder(nn.Module):
+class DecomposeDecoder(nn.Module):
+    """Albedo (3ch), shading (1ch) and specular mask (1ch) decoder."""
     def __init__(self,num_ch_enc, scales = range(4) , num_output_R_channels=3,num_output_L_channels=1, use_skips=True):
-        super(decompose_decoder,self).__init__()
+        super(DecomposeDecoder, self).__init__()
         
         self.num_output_R_channels = num_output_R_channels
         self.num_output_L_channels = num_output_L_channels
@@ -18,8 +19,8 @@ class decompose_decoder(nn.Module):
         self.num_ch_dec = np.array([32, 64, 64, 128, 256])
 
         # decoder
-        self.convs = OrderedDict() # 有序字典
-        #Reflectance
+        self.convs = OrderedDict()
+        # albedo
         for i in range(4, -1, -1):
             # upconv_0
             num_ch_in = self.num_ch_enc[-1] if i == 4 else self.num_ch_dec[i + 1]
@@ -33,7 +34,7 @@ class decompose_decoder(nn.Module):
             num_ch_out = self.num_ch_dec[i]
             self.convs[("upconv_R", i, 1)] = ConvBlock(num_ch_in, num_ch_out)
         
-        #light
+        # shading
         # upconv_0
         self.convs[("upconv_L",0)]= ConvBlock(self.num_ch_enc[0], self.num_ch_dec[0])
         # upconv_1
@@ -53,7 +54,7 @@ class decompose_decoder(nn.Module):
     def forward(self, input_features):
         self.outputs = {}
         
-        # decoder Reflectance
+        # albedo decoder
         x_R = input_features[-1]
         for i in range(4, -1, -1):
             x_R = self.convs[("upconv_R", i, 0)](x_R)
@@ -65,7 +66,7 @@ class decompose_decoder(nn.Module):
            
         self.outputs[("decompose_R")] = self.sigmoid(self.convs[("decompose_R_conv", 0)](x_R))
         
-        # decoder light
+        # shading decoder
         x_L=input_features[0] 
         x_L=self.convs[("upconv_L",0)](x_L)
         x_L = [upsample(x_L)]

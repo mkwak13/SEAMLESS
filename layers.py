@@ -3,12 +3,8 @@ from __future__ import absolute_import, division, print_function
 import numpy as np
 
 import torch
-import math
-import cv2
 import torch.nn as nn
 import torch.nn.functional as F
-
-from warnings import warn
 
 
 def disp_to_depth(disp, min_depth, max_depth):
@@ -191,38 +187,13 @@ class Project3D(nn.Module):
         return pix_coords
 
 
-class Project3D_Raw(nn.Module):
-    """Layer which projects 3D points into a camera with intrinsics K and at position T
-    """
-    def __init__(self, batch_size, height, width, eps=1e-7):
-        super(Project3D_Raw, self).__init__()
-
-        self.batch_size = batch_size
-        self.height = height
-        self.width = width
-        self.eps = eps
-
-    def forward(self, points, K, T):
-
-        P = torch.matmul(K, T)[:, :3, :]
-
-        cam_points = torch.matmul(P, points)
-
-        raw_pix_coords = cam_points[:, :2, :] / (cam_points[:, 2, :].unsqueeze(1) + self.eps)
-        raw_pix_coords = raw_pix_coords.view(self.batch_size, 2, self.height, self.width)
-        raw_pix_coords = raw_pix_coords.permute(0, 2, 3, 1)
-
-        return raw_pix_coords
-
-
 def upsample(x):
     """Upsample input tensor by a factor of 2
     """
     return F.interpolate(x, scale_factor=2, mode="nearest")
 
 
-def get_smooth_loss(disp, img, input_mask=None):
-    
+def get_smooth_loss(disp, img):
     """Computes the smoothness loss for a disparity image
     The color image is used for edge-aware smoothness
     """
@@ -235,29 +206,7 @@ def get_smooth_loss(disp, img, input_mask=None):
     grad_disp_x *= torch.exp(-grad_img_x)
     grad_disp_y *= torch.exp(-grad_img_y)
 
-    if input_mask is not None:
-        expanded_mask = input_mask.expand_as(disp)
-        grad_disp_x = grad_disp_x[expanded_mask[:, :, :, :-1].to(torch.bool)]
-        grad_disp_y = grad_disp_y[expanded_mask[:, :, :-1, :].to(torch.bool)]
-        
     return grad_disp_x.mean() + grad_disp_y.mean()
-
-def get_smooth_light(light,img):
-    grad_light_x = torch.abs(light[:, :, :, :-1] - light[:, :, :, 1:])
-    grad_light_y = torch.abs(light[:, :, :-1, :] - light[:, :, 1:, :])
-
-    grad_img_x = torch.mean(torch.abs(img[:, :, :, :-1] - img[:, :, :, 1:]), 1, keepdim=True)
-    grad_img_y = torch.mean(torch.abs(img[:, :, :-1, :] - img[:, :, 1:, :]), 1, keepdim=True)
-
-    epsilon_x = 0.01*torch.ones_like(grad_img_x)
-    Denominator_x = torch.max(grad_img_x, epsilon_x)
-    x_loss = torch.abs(torch.div(grad_light_x, Denominator_x))
-
-    epsilon_y = 0.01*torch.ones_like(grad_img_y)
-    Denominator_y = torch.max(grad_img_y, epsilon_y)
-    y_loss = torch.abs(torch.div(grad_light_y, Denominator_y))
-    
-    return x_loss.mean() + y_loss.mean()
 
 
 class SSIM(nn.Module):
@@ -292,68 +241,4 @@ class SSIM(nn.Module):
 
         return torch.clamp((1 - SSIM_n / SSIM_d) / 2, 0, 1)
 
-
-def compute_depth_errors(gt, pred):
-    """Computation of error metrics between predicted and ground truth depths
-    """
-    thresh = torch.max((gt / pred), (pred / gt))
-    a1 = (thresh < 1.25     ).float().mean()
-    a2 = (thresh < 1.25 ** 2).float().mean()
-    a3 = (thresh < 1.25 ** 3).float().mean()
-
-    abs_diff=torch.mean(torch.abs(gt - pred))
-
-    rmse = (gt - pred) ** 2
-    rmse = torch.sqrt(rmse.mean())
-
-    rmse_log = (torch.log(gt) - torch.log(pred)) ** 2
-    rmse_log = torch.sqrt(rmse_log.mean())
-
-    abs_rel = torch.mean(torch.abs(gt - pred) / gt)
-
-    sq_rel = torch.mean((gt - pred) ** 2 / gt)
-
-    return abs_diff, abs_rel, sq_rel, rmse, rmse_log, a1, a2, a3
-
-
-class SpatialTransformer(nn.Module):
-
-    def __init__(self, size, mode='bilinear'):
-        """
-        Instiantiate the block
-            :param size: size of input to the spatial transformer block
-            :param mode: method of interpolation for grid_sampler
-        """
-        super(SpatialTransformer, self).__init__()
-
-        # Create sampling grid
-        vectors = [torch.arange(0, s) for s in size]
-        grids = torch.meshgrid(vectors)
-        grid = torch.stack(grids) # y, x, z
-        grid = torch.unsqueeze(grid, 0)  # add batch
-        grid = grid.type(torch.FloatTensor)
-        self.register_buffer('grid', grid)
-        self.mode = mode
-
-    def forward(self, src, flow):
-        """
-        Push the src and flow through the spatial transform block
-            :param src: the source image
-            :param flow: the output from the U-Net
-        """
-        new_locs = self.grid + flow
-        shape = flow.shape[2:]
-
-        # Need to normalize grid values to [-1, 1] for resampler
-        for i in range(len(shape)):
-            new_locs[:, i, ...] = 2*(new_locs[:, i, ...]/(shape[i]-1) - 0.5)
-
-        if len(shape) == 2:
-            new_locs = new_locs.permute(0, 2, 3, 1)
-            new_locs = new_locs[..., [1, 0]]
-        elif len(shape) == 3:
-            new_locs = new_locs.permute(0, 2, 3, 4, 1)
-            new_locs = new_locs[..., [2, 1, 0]]
-
-        return F.grid_sample(src, new_locs, mode=self.mode, padding_mode="border",align_corners=True)
 
