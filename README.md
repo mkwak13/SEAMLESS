@@ -41,6 +41,15 @@ python infer.py --weights models/seamless/models/weights_19 --input <image or fo
 
 For each image this writes `<name>_depth.npy` (relative depth) and `<name>_depth.png` (colour-mapped, darker is farther). Images are resized to the training resolution and the depth is resized back. `inference.py` provides `load_model` and `infer_depth` for use from Python.
 
+## Pretrained weights
+
+The model reported in the paper (final epoch, trained on Hyper-Kvasir) is available [here](https://drive.google.com/drive/folders/1iksvg1v-kE_lvFBM3g6p_1eQtcXiqEla?usp=sharing). Download `seamless_weights_19.zip`, unzip it and run:
+
+```bash
+unzip seamless_weights_19.zip
+python infer.py --weights seamless_weights_19 --input <image or folder> --output <output folder>
+```
+
 ## Acknowledgements
 
 This code builds on [Monodepth2](https://github.com/nianticlabs/monodepth2), [IID-SfMLearner](https://github.com/bobo909/IID-SfmLearner) and [SHADeS](https://github.com/RemaDaher/SHADeS).
